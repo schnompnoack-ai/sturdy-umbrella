@@ -20,6 +20,9 @@ export interface ClaimRequest {
 }
 
 export interface ClaimResult {
+  adapter: string;
+  chainId?: number;
+  contract?: Hex;
   submitted: boolean;
   transactionHash?: Hex;
   reason?: string;

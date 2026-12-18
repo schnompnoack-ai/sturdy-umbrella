@@ -8,7 +8,7 @@ export async function discoverWallet(address: string, chains: ChainConfig[]): Pr
   const normalized = getAddress(address);
   return Promise.all(chains.map(async (chain) => {
     try {
-      const provider = new JsonRpcProvider(chain.rpcUrl, chain.chainId, { staticNetwork: true });
+      const provider = new JsonRpcProvider(chain.rpcUrl);
       const network = await provider.getNetwork();
       if (Number(network.chainId) !== chain.chainId) throw new Error("RPC chainId mismatch");
       const [balance, blockNumber] = await Promise.all([provider.getBalance(normalized), provider.getBlockNumber()]);
