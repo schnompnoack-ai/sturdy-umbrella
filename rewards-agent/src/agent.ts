@@ -26,6 +26,7 @@ export class RewardsAgent {
 
   async run(): Promise<ClaimResult[]> {
     const results: ClaimResult[] = [];
+    // Dry runs and failed sends count too, so a dry run reports what a live run would do.
     let claims = 0;
 
     if (this.options.maxClaimsPerRun <= 0 || this.options.maxClaimsPerRun > this.policy.maxClaimsPerRun) {
@@ -70,6 +71,7 @@ export class RewardsAgent {
 
         const digest = requestDigest(request);
         if (this.options.dryRun) {
+          claims += 1;
           results.push({ submitted: false, reason: `dry-run:${digest}` });
           await this.record('dry-run', 'accepted', { adapter: adapter.id, digest });
           continue;
@@ -82,10 +84,10 @@ export class RewardsAgent {
           continue;
         }
 
+        claims += 1;
         try {
           const hash = await this.signer.signAndSend(request, token);
           results.push({ submitted: true, transactionHash: hash });
-          claims += 1;
           await this.record('claim-submitted', 'accepted', { adapter: adapter.id, digest, transactionHash: hash });
         } catch (error) {
           results.push({ submitted: false, reason: 'sign-or-send-failed' });

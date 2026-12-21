@@ -4,6 +4,7 @@ export interface SecurityPolicy {
   allowedChainIds: readonly number[];
   allowedContracts: readonly Hex[];
   allowedRecipients: readonly Hex[];
+  minRewardWei: bigint;
   maxRewardWei: bigint;
   maxGasWei: bigint;
   maxNativeBalanceWei: bigint;
@@ -26,6 +27,9 @@ export function validateCandidate(candidate: RewardCandidate, policy: SecurityPo
   if (!policy.allowedRecipients.some((x) => sameHex(x, candidate.recipient))) {
     return { allowed: false, reason: 'recipient-not-allowed' };
   }
+  if (candidate.rewardAmount < policy.minRewardWei) {
+    return { allowed: false, reason: 'reward-below-minimum' };
+  }
   if (candidate.rewardAmount < 0n || candidate.rewardAmount > policy.maxRewardWei) {
     return { allowed: false, reason: 'reward-limit-exceeded' };
   }
@@ -34,6 +38,9 @@ export function validateCandidate(candidate: RewardCandidate, policy: SecurityPo
   }
   if (candidate.nativeBalanceWei < 0n || candidate.nativeBalanceWei > policy.maxNativeBalanceWei) {
     return { allowed: false, reason: 'native-balance-policy-violation' };
+  }
+  if (candidate.estimatedGasWei > candidate.nativeBalanceWei) {
+    return { allowed: false, reason: 'insufficient-gas-balance' };
   }
   return { allowed: true };
 }
