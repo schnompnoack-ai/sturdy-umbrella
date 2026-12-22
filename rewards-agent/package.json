@@ -4,12 +4,21 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc -p tsconfig.json"
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test 'dist/test/**/*.test.js' live/merkl.test.mjs",
+    "merkl": "node live/start.mjs"
   },
   "dependencies": {
     "ethers": "^6.15.0"
   },
   "devDependencies": {
+    "@types/node": "^24.3.0",
     "typescript": "^5.9.2"
+  },
+  "overrides": {
+    "ws": "^8.23.3"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

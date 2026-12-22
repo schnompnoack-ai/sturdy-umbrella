@@ -16,3 +16,5 @@ Discovery is read-only. No private key or seed phrase is required.
 8. Record transaction hash and receipt.
 
 Unknown or unverifiable contracts remain disabled.
+
+Live claims are currently rejected by the agent constructor, irrespective of configuration. The EUR assessment requires externally supplied prices, verified entitlement and estimates. It is not connected to providers, does not verify liquidity and is not an executable claiming system.

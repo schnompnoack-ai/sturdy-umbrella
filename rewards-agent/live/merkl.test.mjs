@@ -1,0 +1,12 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fetchMerkl, scanMerkl, parseMerkl, formatUnits } from './merkl.mjs';
+const wallet = '0x1111111111111111111111111111111111111111';
+const response = [{ chain: { id: 1 }, rewards: [{ token: { address: wallet, symbol: 'ABC', decimals: 6 }, amount: '1234500', claimed: '234500', pending: '5' }] }];
+const ok = async () => ({ ok: true, json: async () => response });
+test('calculates only unclaimed rewards; pending stays separate', async () => { const r = await fetchMerkl(wallet, 1, { fetchImpl: ok }); assert.equal(r.rewards[0].claimable, '1000000'); assert.equal(r.rewards[0].pending, '5'); assert.equal(formatUnits(r.rewards[0].claimable, 6), '1'); });
+test('empty response means no rewards, not an error', async () => { const r = await fetchMerkl(wallet, 1, { fetchImpl: async () => ({ok:true,json:async()=>[]}) }); assert.equal(r.status, 'ok'); assert.deepEqual(r.rewards, []); });
+test('network and HTTP errors never count as zero', async () => { for (const fetchImpl of [async () => {throw Error('offline')}, async () => ({ok:false,status:429})]) assert.equal((await fetchMerkl(wallet, 1, {fetchImpl})).status, 'fehler'); });
+test('rejects invalid chain, claim and token data', () => { assert.throws(() => parseMerkl(response, 8453)); assert.throws(() => parseMerkl([{chain:{id:1},rewards:[{...response[0].rewards[0], claimed:'9999999'}]}], 1)); assert.throws(() => parseMerkl([{chain:{id:1},rewards:[{...response[0].rewards[0], token:{...response[0].rewards[0].token,decimals:1000}}]}],1)); });
+test('validates input and deduplicates scans', async () => { let calls=0; const result=await scanMerkl([wallet,wallet.toUpperCase().replace('0X','0x')],[1,1],{fetchImpl:async (...args)=>{calls++;return ok(...args)}}); assert.equal(calls,1); assert.equal(result.length,1); await assert.rejects(() => fetchMerkl('not-an-address',1)); });
+test('formats exact high precision token amounts', () => assert.equal(formatUnits('1000000000000000001',18), '1,000000000000000001'));
