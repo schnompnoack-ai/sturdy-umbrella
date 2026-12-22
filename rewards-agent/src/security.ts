@@ -33,7 +33,7 @@ export function validateCandidate(candidate: RewardCandidate, policy: SecurityPo
   if (candidate.rewardAmount < 0n || candidate.rewardAmount > policy.maxRewardWei) {
     return { allowed: false, reason: 'reward-limit-exceeded' };
   }
-  if (candidate.estimatedGasWei < 0n || candidate.estimatedGasWei > policy.maxGasWei) {
+  if (policy.maxGasWei === 0n || candidate.estimatedGasWei < 0n || candidate.estimatedGasWei > policy.maxGasWei) {
     return { allowed: false, reason: 'gas-limit-exceeded' };
   }
   if (candidate.nativeBalanceWei < 0n || candidate.nativeBalanceWei > policy.maxNativeBalanceWei) {

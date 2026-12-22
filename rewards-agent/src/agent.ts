@@ -22,7 +22,10 @@ export class RewardsAgent {
     private readonly policy: SecurityPolicy,
     private readonly approval: ApprovalGate,
     private readonly audit: AuditSink,
-  ) {}
+  ) {
+    // Live claims stay locked until the gates in PRODUCTION-READINESS.md are met.
+    if (!options.dryRun) throw new Error('live-claims-disabled');
+  }
 
   async run(): Promise<ClaimResult[]> {
     const results: ClaimResult[] = [];

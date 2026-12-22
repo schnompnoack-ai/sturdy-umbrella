@@ -4,7 +4,7 @@ import { RewardsAgent, type AgentOptions } from '../src/agent.js';
 import { ManualApprovalGate } from '../src/approval.js';
 import { HashChainAudit, MemoryAuditSink } from '../src/audit.js';
 import type { SecurityPolicy } from '../src/security.js';
-import type { ApprovalToken, ClaimRequest, Hex, RewardCandidate, RewardsAdapter, Signer } from '../src/types.js';
+import type { ClaimRequest, Hex, RewardCandidate, RewardsAdapter, Signer } from '../src/types.js';
 
 const CONTRACT: Hex = '0x1111111111111111111111111111111111111111';
 const WALLET: Hex = '0x2222222222222222222222222222222222222222';
@@ -21,7 +21,7 @@ const policy: SecurityPolicy = {
   maxClaimsPerRun: 5,
 };
 
-const live: AgentOptions = { dryRun: false, maxClaimsPerRun: 5 };
+const dryRun: AgentOptions = { dryRun: true, maxClaimsPerRun: 5 };
 
 function candidate(overrides: Partial<RewardCandidate> = {}): RewardCandidate {
   return {
@@ -45,78 +45,71 @@ function adapter(candidates: RewardCandidate[]): RewardsAdapter {
   };
 }
 
-function signer(fail = false): Signer & { sent: ClaimRequest[] } {
+function createAgent(candidates: RewardCandidate[], options: AgentOptions = dryRun, p: SecurityPolicy = policy) {
   const sent: ClaimRequest[] = [];
-  return {
-    sent,
-    signAndSend: async (request: ClaimRequest, _approval: ApprovalToken) => {
+  const signer: Signer = {
+    signAndSend: async (request) => {
       sent.push(request);
-      if (fail) throw new Error('nonce too low');
       return '0xabc';
     },
   };
+  const gate = new ManualApprovalGate(async () => true);
+  return { agent: new RewardsAgent([adapter(candidates)], signer, options, p, gate, new MemoryAuditSink()), sent };
 }
 
-function agent(candidates: RewardCandidate[], options: AgentOptions = live, s = signer(), approve = true) {
-  const audit = new MemoryAuditSink();
-  const gate = new ManualApprovalGate(async () => approve);
-  return { run: () => new RewardsAgent([adapter(candidates)], s, options, policy, gate, audit).run(), signer: s, audit };
+async function reasons(candidates: RewardCandidate[], options?: AgentOptions, p?: SecurityPolicy) {
+  const { agent, sent } = createAgent(candidates, options, p);
+  const results = await agent.run();
+  assert.equal(sent.length, 0);
+  return results.map((r) => r.reason ?? 'submitted');
 }
 
-const reasons = async (a: ReturnType<typeof agent>) => (await a.run()).map((r) => r.reason ?? 'submitted');
-
-test('submits an approved candidate that passes the policy', async () => {
-  const a = agent([candidate()]);
-  assert.deepEqual(await a.run(), [{ submitted: true, transactionHash: '0xabc' }]);
-  assert.equal(a.signer.sent.length, 1);
+test('refuses live claims while they are locked', () => {
+  assert.throws(() => createAgent([candidate()], { dryRun: false, maxClaimsPerRun: 1 }), /live-claims-disabled/);
 });
 
-test('rejects candidates that fail the policy, without signing', async () => {
-  const a = agent([
-    candidate({ chainId: 2 }),
-    candidate({ contract: OTHER }),
-    candidate({ recipient: OTHER }),
-    candidate({ rewardAmount: 499n }),
-    candidate({ rewardAmount: 10_001n }),
-    candidate({ estimatedGasWei: 201n }),
-    candidate({ nativeBalanceWei: 10_001n }),
-    candidate({ nativeBalanceWei: 99n }),
-  ]);
-  assert.deepEqual(await reasons(a), [
-    'chain-not-allowed:2',
-    'contract-not-allowed',
-    'recipient-not-allowed',
-    'reward-below-minimum',
-    'reward-limit-exceeded',
-    'gas-limit-exceeded',
-    'native-balance-policy-violation',
-    'insufficient-gas-balance',
-  ]);
-  assert.equal(a.signer.sent.length, 0);
+test('a dry run accepts a candidate that passes the policy, without signing', async () => {
+  const [result] = await reasons([candidate()]);
+  assert.match(result ?? '', /^dry-run:0x[0-9a-f]{64}$/);
 });
 
-test('does not sign without manual approval', async () => {
-  const a = agent([candidate()], live, signer(), false);
-  assert.deepEqual(await reasons(a), ['manual-approval-required']);
-  assert.equal(a.signer.sent.length, 0);
+test('rejects candidates that fail the policy', async () => {
+  assert.deepEqual(
+    await reasons([
+      candidate({ chainId: 2 }),
+      candidate({ contract: OTHER }),
+      candidate({ recipient: OTHER }),
+      candidate({ rewardAmount: 499n }),
+      candidate({ rewardAmount: 10_001n }),
+      candidate({ estimatedGasWei: 201n }),
+      candidate({ nativeBalanceWei: 10_001n }),
+      candidate({ nativeBalanceWei: 99n }),
+    ]),
+    [
+      'chain-not-allowed:2',
+      'contract-not-allowed',
+      'recipient-not-allowed',
+      'reward-below-minimum',
+      'reward-limit-exceeded',
+      'gas-limit-exceeded',
+      'native-balance-policy-violation',
+      'insufficient-gas-balance',
+    ],
+  );
 });
 
-test('a dry run stops at maxClaimsPerRun like a live run', async () => {
-  const batch = [candidate(), candidate(), candidate()];
-  const dry = await reasons(agent(batch, { dryRun: true, maxClaimsPerRun: 2 }));
-  assert.equal(dry.length, 2);
-  assert.ok(dry.every((r) => r.startsWith('dry-run:0x')));
-  assert.deepEqual(await reasons(agent(batch, { dryRun: false, maxClaimsPerRun: 2 })), ['submitted', 'submitted']);
+test('maxGasWei of 0 blocks every candidate', async () => {
+  assert.deepEqual(await reasons([candidate({ estimatedGasWei: 0n })], dryRun, { ...policy, maxGasWei: 0n }), ['gas-limit-exceeded']);
 });
 
-test('a failed send counts toward the limit', async () => {
-  const a = agent([candidate(), candidate()], { dryRun: false, maxClaimsPerRun: 1 }, signer(true));
-  assert.deepEqual(await reasons(a), ['sign-or-send-failed']);
-  assert.equal(a.signer.sent.length, 1);
+test('a dry run stops at maxClaimsPerRun', async () => {
+  const results = await reasons([candidate(), candidate(), candidate()], { dryRun: true, maxClaimsPerRun: 2 });
+  assert.equal(results.length, 2);
+  assert.ok(results.every((r) => r.startsWith('dry-run:0x')));
 });
 
 test('refuses a claim limit above the policy', async () => {
-  await assert.rejects(agent([], { dryRun: true, maxClaimsPerRun: 6 }).run(), /invalid-claim-limit/);
+  await assert.rejects(createAgent([], { dryRun: true, maxClaimsPerRun: 6 }).agent.run(), /invalid-claim-limit/);
 });
 
 test('an approval token works once, only for its digest and only before it expires', async () => {
