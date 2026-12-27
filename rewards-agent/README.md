@@ -19,6 +19,8 @@ Verifizierte Anbieter, echte Kursquellen und Wallet-Anbindung, verlässliche Geb
 
 Node.js 22 oder neuer: `npm ci` und `npm test`. Die Tests verwenden ausschließlich Beispieldaten.
 
+Dieselben Schritte laufen automatisch bei GitHub Actions (`.github/workflows/main.yml`) und bei CircleCI (`.circleci/config.yml`).
+
 ## Echte lesende Merkl-Abfrage
 
 Unter Node.js ab Version 18 ist auch ohne npm-Installation ein gezielter Live-Test möglich:
