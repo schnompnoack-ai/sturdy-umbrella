@@ -1,0 +1,29 @@
+# Runs the same steps as .github/workflows/main.yml, independent of GitHub Actions.
+version: 2.1
+
+jobs:
+  build:
+    docker:
+      - image: cimg/node:22.24
+    steps:
+      - checkout
+      - restore_cache:
+          keys:
+            - npm-v1-{{ checksum "rewards-agent/package-lock.json" }}
+      - run:
+          name: Install
+          working_directory: rewards-agent
+          command: npm ci
+      - save_cache:
+          key: npm-v1-{{ checksum "rewards-agent/package-lock.json" }}
+          paths:
+            - ~/.npm
+      - run:
+          name: Build and test
+          working_directory: rewards-agent
+          command: npm test
+
+workflows:
+  ci:
+    jobs:
+      - build
